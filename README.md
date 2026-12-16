@@ -157,7 +157,7 @@ I am grateful to everyone who supports my work through GitHub Sponsors and in ot
   Placeholder for the next version (at the beginning of the line):
   ### **WORK IN PROGRESS**
 -->
-### **WORK IN PROGRESS**
+### 2.16.8 (2026-12-16)
 - Fixed: **The SENEC App API answered every request with 401.** SENEC moved the systems endpoint to a new host and now refuses requests whose User-Agent does not look like the SENEC app. The App API and its login therefore always send the SENEC app's User-Agent; the *User-Agent* setting no longer applies to them and still controls the local device, SENEC.Connect and the local OpenAPI. A new *App API User-Agent* field overrides the built-in value should SENEC change what it accepts again; see `docs/APP_API_USER_AGENT.md`.
 - Dependency Updates
 
@@ -184,9 +184,6 @@ I am grateful to everyone who supports my work through GitHub Sponsors and in ot
 ### 2.16.4 (2026-10-28)
 - New: **Chart colors can be changed.** The *Live Power* chart and the *Measurement History* tab each carry a **Colors** button that opens a picker per series, plus a **Default colors** button that puts them all back. A type keeps one color across both charts, so setting PV once is enough; a comparison series has nothing to pick, because it is drawn in its own type's color. The palette is stored in the adapter, not in the browser, so a phone and a wall tablet looking at the same system agree on it — and a color changed on one page appears on any other page that is open.
 - Change: Battery charge level is drawn in one color now rather than two — the live chart's state-of-charge line takes the purple the measurement history already used, and the live chart's wallbox line moves to the shade the energy flow's wallbox total uses, so the two are still told apart. Both are pickable.
-
-### 2.16.3 (2026-10-27)
-- dependency updates
 
 ### [Former Updates](CHANGELOG_OLD.md)
 

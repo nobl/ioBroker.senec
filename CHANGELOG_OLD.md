@@ -1,6 +1,9 @@
 # Older changes
 
 The newest change log is [README.md](README.md)
+## 2.16.3 (2026-10-27)
+- dependency updates
+
 ## 2.16.2 (2026-10-26)
 - fixed bogus readme
 
