@@ -291,6 +291,7 @@
     "api_totp_secret": "",
     "api_userAgentMode": "integration",
     "api_customUserAgent": "",
+    "api_appUserAgent": "",
     "api_showPolling": true,
     "web_use": false,
     "web_interval_status": 6,

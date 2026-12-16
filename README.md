@@ -157,6 +157,8 @@ I am grateful to everyone who supports my work through GitHub Sponsors and in ot
   Placeholder for the next version (at the beginning of the line):
   ### **WORK IN PROGRESS**
 -->
+- Fixed: **The SENEC App API answered every request with 401.** SENEC moved the systems endpoint to a new host and now refuses requests whose User-Agent does not look like the SENEC app. The App API and its login therefore always send the SENEC app's User-Agent; the *User-Agent* setting no longer applies to them and still controls the local device, SENEC.Connect and the local OpenAPI. A new *App API User-Agent* field overrides the built-in value should SENEC change what it accepts again; see `docs/APP_API_USER_AGENT.md`.
+
 ### 2.16.7 (2026-12-07)
 - Dependency Updates
 

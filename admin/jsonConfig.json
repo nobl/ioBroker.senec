@@ -401,6 +401,10 @@
 							"help": "userAgentModeHelp",
 							"options": [
 								{
+									"label": "SENEC App",
+									"value": "app"
+								},
+								{
 									"label": "Integration",
 									"value": "integration"
 								},
@@ -420,6 +424,46 @@
 							"lg": 4,
 							"xl": 4,
 							"newLine": true
+						},
+						"api_appUserAgent": {
+							"type": "text",
+							"label": "appUserAgent",
+							"help": "appUserAgentHelp",
+							"default": "",
+							"xs": 12,
+							"sm": 12,
+							"md": 12,
+							"lg": 8,
+							"xl": 8,
+							"newLine": true
+						},
+						"_appUserAgentShow": {
+							"type": "sendTo",
+							"label": "appUserAgentShowButton",
+							"command": "appUserAgentShow",
+							"useNative": true,
+							"showProcess": true,
+							"variant": "outlined",
+							"xs": 12,
+							"sm": 12,
+							"md": 6,
+							"lg": 4,
+							"xl": 4,
+							"newLine": true
+						},
+						"_appUserAgentReset": {
+							"type": "sendTo",
+							"label": "appUserAgentResetButton",
+							"command": "appUserAgentReset",
+							"useNative": true,
+							"showProcess": true,
+							"variant": "outlined",
+							"xs": 12,
+							"sm": 12,
+							"md": 6,
+							"lg": 4,
+							"xl": 4,
+							"newLine": false
 						},
 						"api_customUserAgent": {
 							"type": "text",

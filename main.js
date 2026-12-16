@@ -23,6 +23,7 @@ const {
 	isAbsentSentinel,
 	DATAPOINT_UNAVAILABLE,
 	ENCRYPTED_STATES,
+	APP_USER_AGENT,
 } = require(`${__dirname}/lib/constants.js`);
 
 const AdaptiveRequestQueue = require(`${__dirname}/lib/AdaptiveRequestQueue.js`);
@@ -415,12 +416,19 @@ class Senec extends utils.Adapter {
 				}),
 			);
 
-			// Build and apply a consistent User-Agent for all outbound requests
+			// The SENEC App API and its login send the app's User-Agent; the configured one applies elsewhere
 			const userAgent = this.buildUserAgent();
-			this.applyDefaultHeaders(this.apiClient, userAgent);
+			const appUserAgent = this.resolveAppUserAgent();
+			this.applyDefaultHeaders(this.apiClient, appUserAgent);
+			this.applyDefaultHeaders(this.authClient, appUserAgent);
 			this.applyDefaultHeaders(this.localClient, userAgent);
-			this.applyDefaultHeaders(this.authClient, userAgent);
-			this.log.debug(`Using User-Agent: ${userAgent}`);
+			this.log.debug(`Using User-Agent: ${userAgent} (SENEC App API: ${appUserAgent})`);
+			if (appUserAgent !== APP_USER_AGENT) {
+				this.log.info(
+					`[API] The SENEC App API uses the User-Agent from the adapter settings, not the built-in one (${APP_USER_AGENT}). ` +
+						`Clear the field "App API User-Agent" to return to the built-in one.`,
+				);
+			}
 
 			// --------------------------------------------------
 			// DEBUG: Axios interceptors for logging request and response details when api_debug_log is enabled. This helps to understand the traffic pattern and debug issues with the SENEC App API.
@@ -1872,7 +1880,11 @@ class Senec extends utils.Adapter {
 	/**
 	 * Build the User-Agent string for outbound HTTP requests.
 	 *
+	 * Used for the local device, SENEC.Connect and the local OpenAPI. The SENEC App API and its login
+	 * use `resolveAppUserAgent()` instead.
+	 *
 	 * Supported modes:
+	 * - app
 	 * - integration
 	 * - browser
 	 * - custom
@@ -1893,10 +1905,36 @@ class Senec extends utils.Adapter {
 				}
 				return `ioBroker.senec/${adapterVersion} (+https://github.com/nobl/ioBroker.senec)`;
 
+			case "app":
+				return APP_USER_AGENT;
+
 			case "integration":
 			default:
 				return `ioBroker.senec/${adapterVersion} (+https://github.com/nobl/ioBroker.senec)`;
 		}
+	}
+
+	/**
+	 * The User-Agent the SENEC App API and its login send.
+	 *
+	 * The configured override wins so that a changed requirement on SENEC's side can be met without a
+	 * release. A value that is not printable ASCII cannot be sent as a header and falls back to the
+	 * built-in one.
+	 *
+	 * @returns {string} User-Agent string
+	 */
+	resolveAppUserAgent() {
+		const configured = typeof this.config.api_appUserAgent === "string" ? this.config.api_appUserAgent.trim() : "";
+		if (!configured) {
+			return APP_USER_AGENT;
+		}
+		if (!/^[\x20-\x7e]+$/.test(configured)) {
+			this.log.warn(
+				"(checkConf) The configured SENEC App API User-Agent contains characters that cannot be sent. Using the built-in one.",
+			);
+			return APP_USER_AGENT;
+		}
+		return configured;
 	}
 
 	/**
@@ -2094,7 +2132,7 @@ class Senec extends utils.Adapter {
 		}
 
 		this.log.debug(`(checkConf) Configured user agent mode: ${this.config.api_userAgentMode}`);
-		if (!["integration", "browser", "custom"].includes(this.config.api_userAgentMode)) {
+		if (!["app", "integration", "browser", "custom"].includes(this.config.api_userAgentMode)) {
 			this.log.warn(
 				`(checkConf) Config userAgentMode ${this.config.api_userAgentMode} invalid. Using default: integration`,
 			);
@@ -2663,6 +2701,15 @@ class Senec extends utils.Adapter {
 		// Suggestions for the plant field. The field is free text as well, because enumerating
 		// plants needs a mein-senec.de session and this connector must stay usable for someone who
 		// runs nothing but local polling. An empty list is a perfectly good answer.
+		if (obj.command === "appUserAgentShow") {
+			return reply({ result: await say("appUserAgentReplyBuiltIn", { value: APP_USER_AGENT }) });
+		}
+
+		// Admin merges `native` into the form because the button is declared with `useNative`.
+		if (obj.command === "appUserAgentReset") {
+			return reply({ native: { api_appUserAgent: "" }, result: await say("appUserAgentReplyReset") });
+		}
+
 		if (obj.command === "openapiListPlants") {
 			const plants = await openapiClientLib.openapiListPlants(this);
 			if (!plants.length) {
