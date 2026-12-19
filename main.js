@@ -69,6 +69,28 @@ const TRANSLATION_PREFIXES = [
  */
 const DASHBOARD_COLORS_MAX_CHARS = 1024;
 
+/** @typedef {{ id: string, state: ioBroker.State, event: { val: ioBroker.StateValue, ts: number } }} PendingImmediate */ // eslint-disable-line jsdoc/check-tag-names
+/** @typedef {{ running: boolean, pending: PendingImmediate | null, promise: Promise<void> }} ImmediateQueueEntry */ // eslint-disable-line jsdoc/check-tag-names
+
+/** Controls that act as soon as their value is written, without an Apply button. */
+const IMMEDIATE_CONTROL_IDS = new Set(["ForceLoadBattery", "RebootAppliance", "EmergencyPower.ReserveInPercent"]);
+
+/**
+ * @param {string} controlId - Control state id below control.
+ * @returns {boolean} Whether the state is an Apply command
+ */
+function isApplyControl(controlId) {
+	return controlId.endsWith(".Apply");
+}
+
+/**
+ * @param {string} controlId - Control state id below control.
+ * @returns {boolean} Whether the state is an immediate control
+ */
+function isImmediateControl(controlId) {
+	return IMMEDIATE_CONTROL_IDS.has(controlId);
+}
+
 // process.on("unhandledRejection", (reason, _promise) => {
 // 	console.error("Unhandled Promise Rejection:", reason);
 // });
@@ -117,6 +139,16 @@ class Senec extends utils.Adapter {
 		this.unloaded = false;
 		/** Waiters parked by delay(), so unload can wake them instead of leaving them pending. */
 		this.pendingDelays = new Set();
+		/** Control fields received while the corresponding Apply is executing; their sync is skipped while that Apply runs. */
+		this.controlApplyProtectedFields = new Map();
+		/** One queued Apply event per control key received while that key's Apply is executing. */
+		this.controlApplyPending = new Map();
+		/** The Apply event currently executing for each control key. */
+		this.controlApplyEvents = new Map();
+		/** Immediate controls currently executing, with only their newest pending event retained. */
+		this.controlImmediateQueues = new Map();
+		/** Last dispatched immediate event per control key, used to drop identical delivery. */
+		this.controlLastImmediate = new Map();
 
 		this.rebuildRunning = false; // true only while one rebuild batch is actively executing
 		this.rebuildStepsPerCycle = 1; // bewusst klein halten wegen API-Last
@@ -237,6 +269,8 @@ class Senec extends utils.Adapter {
 	 */
 	async onReady() {
 		try {
+			await this.subscribeStatesAsync("control.*");
+
 			// load axios-cookiejar-support dynamically (ESM compatible)
 			if (!wrapper) {
 				const mod = await import("axios-cookiejar-support");
@@ -629,7 +663,6 @@ class Senec extends utils.Adapter {
 
 			if (this.config.control_active) {
 				this.log.info("Active appliance control (local) activated!");
-				await this.subscribeStatesAsync("control.*"); // subscribe on all state changes in control.
 				await this.subscribeStatesAsync("ENERGY.STAT_STATE");
 				await this.subscribeStatesAsync("SYS_UPDATE.USER_REBOOT_DEVICE");
 			}
@@ -649,6 +682,305 @@ class Senec extends utils.Adapter {
 				await this.updateConnectionStatus();
 			} catch (statusError) {
 				this.logError(statusError, "❌ Could not report the startup failure");
+			}
+		}
+	}
+
+	/**
+	 * Dispatch a non-acknowledged control write through the Apply or immediate-control queue;
+	 * plain field writes are recorded for protection and dispatched directly.
+	 *
+	 * @param {string} id - Full state id
+	 * @param {ioBroker.State} state - State that changed
+	 * @returns {Promise<void>}
+	 */
+	async dispatchControlChange(id, state) {
+		const prefix = `${this.namespace}.control.`;
+		const controlId = id.slice(prefix.length);
+		const applyId = controlId.split(".").slice(0, -1).join(".");
+		if (!isApplyControl(controlId) && this.controlApplyEvents.has(`${applyId}.Apply`)) {
+			if (!this.controlApplyProtectedFields.has(applyId)) {
+				this.controlApplyProtectedFields.set(applyId, new Set());
+			}
+			this.controlApplyProtectedFields.get(applyId).add(controlId);
+		}
+		if (isApplyControl(controlId)) {
+			await this.dispatchApplyControl(id, controlId, state);
+			return;
+		}
+
+		if (isImmediateControl(controlId)) {
+			await this.dispatchImmediateControl(id, controlId, state);
+			return;
+		}
+
+		await this.dispatchControlHandler(id, controlId, state);
+	}
+
+	/**
+	 * @param {string} controlId - Control field id below control.
+	 * @returns {boolean} Whether a newer user write must survive the current Apply sync.
+	 */
+	isControlSyncProtected(controlId) {
+		const normalizedId = controlId.replace(/^control\./, "");
+		const applyId = normalizedId.split(".").slice(0, -1).join(".");
+		return this.controlApplyProtectedFields.get(applyId)?.has(normalizedId) ?? false;
+	}
+
+	/**
+	 * Run an Apply control and retain one newest distinct truthy event received while it runs; falsy
+	 * events are not retained.
+	 *
+	 * @param {string} id - Full state id
+	 * @param {string} controlId - Control state id below control.
+	 * @param {ioBroker.State} state - State that changed
+	 * @returns {Promise<void>}
+	 */
+	async dispatchApplyControl(id, controlId, state) {
+		const event = { id, val: state.val, ts: state.ts };
+		const runningEvent = this.controlApplyEvents.get(controlId);
+		if (runningEvent) {
+			if (!state.val) {
+				return;
+			}
+			if (runningEvent.id === event.id && runningEvent.val === event.val && runningEvent.ts === event.ts) {
+				this.log.debug(`Control ${controlId}: identical Apply event ignored`);
+				return;
+			}
+			this.controlApplyPending.set(controlId, { id, state, event });
+			this.log.debug(`Control ${controlId}: Apply queued while another Apply is running`);
+			return;
+		}
+
+		this.controlApplyEvents.set(controlId, event);
+		this.controlApplyProtectedFields.set(controlId.replace(/\.Apply$/, ""), new Set());
+		try {
+			while (!this.unloaded) {
+				try {
+					await this.dispatchControlHandler(id, controlId, state);
+				} catch (error) {
+					this.logError(error, `Control ${controlId} failed`);
+				}
+
+				if (!this.unloaded) {
+					try {
+						await this.setState(`control.${controlId}`, { val: false, ack: true });
+					} catch (error) {
+						this.logError(error, `Control ${controlId} Apply reset failed`);
+					}
+				}
+				const pending = this.controlApplyPending.get(controlId);
+				this.controlApplyPending.delete(controlId);
+				if (!pending || this.unloaded) {
+					break;
+				}
+				({ id, state } = pending);
+				this.controlApplyEvents.set(controlId, pending.event);
+				this.controlApplyProtectedFields.set(controlId.replace(/\.Apply$/, ""), new Set());
+			}
+		} finally {
+			this.controlApplyPending.delete(controlId);
+			this.controlApplyEvents.delete(controlId);
+			this.controlApplyProtectedFields.delete(controlId.replace(/\.Apply$/, ""));
+		}
+	}
+
+	/**
+	 * Serialize an immediate control, retaining only its newest pending event.
+	 *
+	 * @param {string} id - Full state id
+	 * @param {string} controlId - Control state id below control.
+	 * @param {ioBroker.State} state - State that changed
+	 * @returns {Promise<void>}
+	 */
+	async dispatchImmediateControl(id, controlId, state) {
+		const existing = this.controlImmediateQueues.get(controlId);
+		const event = { val: state.val, ts: state.ts };
+		const last = this.controlLastImmediate.get(controlId);
+		if (last && last.val === event.val && last.ts === event.ts) {
+			this.log.debug(`Control ${controlId}: identical immediate write ignored`);
+			return existing?.promise;
+		}
+		if (existing?.running) {
+			if (
+				!existing.pending ||
+				existing.pending.event.val !== event.val ||
+				existing.pending.event.ts !== event.ts
+			) {
+				existing.pending = { id, state, event };
+				this.log.debug(`Control ${controlId}: immediate write queued or replaced`);
+			}
+			return existing.promise;
+		}
+
+		// eslint-disable-next-line jsdoc/check-tag-names
+		const entry = /** @type {ImmediateQueueEntry} */ ({
+			running: true,
+			pending: null,
+			promise: Promise.resolve(),
+		});
+		this.controlImmediateQueues.set(controlId, entry);
+		entry.promise = (async () => {
+			// eslint-disable-next-line jsdoc/check-tag-names
+			let next = /** @type {PendingImmediate | null} */ ({ id, state, event });
+			while (next && !this.unloaded) {
+				this.controlLastImmediate.set(controlId, next.event);
+				try {
+					await this.dispatchControlHandler(next.id, controlId, next.state);
+				} catch (error) {
+					this.logError(error, `Control ${controlId} failed`);
+				}
+				if (this.unloaded) {
+					entry.pending = null;
+					break;
+				}
+				next = entry.pending;
+				entry.pending = null;
+			}
+			entry.running = false;
+			if (this.controlImmediateQueues.get(controlId) === entry) {
+				this.controlImmediateQueues.delete(controlId);
+			}
+		})();
+		return entry.promise;
+	}
+
+	/**
+	 * @param {string} id - Full state id
+	 * @param {string} controlId - Control state id below control.
+	 * @param {ioBroker.State} state - State that changed
+	 * @returns {Promise<void>}
+	 */
+	async dispatchControlHandler(id, controlId, state) {
+		if (
+			controlId.startsWith("EmergencyPower.") ||
+			controlId.startsWith("PeakShaving.") ||
+			controlId.startsWith("SGReady.")
+		) {
+			if (
+				!this.config.web_use ||
+				!this.config.control_web_active ||
+				!this.webConnected ||
+				this.webMasterPlantNumber === null
+			) {
+				this.log.warn(
+					`[Web] Web control command for ${controlId} ignored (web control is disabled or not connected)`,
+				);
+				return;
+			}
+			await webClient.webHandleControl(this, controlId, state);
+			return;
+		}
+
+		const socketMatch = controlId.match(/^Sockets\.(\d+)\.(.+)$/);
+		if (socketMatch) {
+			if (this.config.control_sockets_connector === "local") {
+				if (!this.config.control_active || !this.lalaConnected) {
+					this.log.warn("[Local] Local socket control ignored (not connected via lala.cgi)");
+					return;
+				}
+				await localClient.localHandleSocketControl(
+					this,
+					id,
+					parseInt(socketMatch[1], 10),
+					socketMatch[2],
+					state.val ?? false,
+				);
+				return;
+			}
+			if (this.config.control_sockets_connector === "web") {
+				if (
+					!this.config.web_use ||
+					!this.config.control_web_active ||
+					!this.webConnected ||
+					this.webMasterPlantNumber === null
+				) {
+					this.log.warn("[Web] Web socket control ignored (web control is disabled or not connected)");
+					return;
+				}
+				await webClient.webHandleSocketControl(this, parseInt(socketMatch[1], 10), socketMatch[2], state);
+				return;
+			}
+			this.log.warn("Socket control command ignored (no connector active)");
+			return;
+		}
+
+		const wallboxMatch = controlId.match(/^Wallbox\.(\d+)\.(.+)$/);
+		if (wallboxMatch) {
+			if (this.config.control_wallbox_connector === "local") {
+				if (!this.config.control_active || !this.lalaConnected) {
+					this.log.warn("[Local] Local wallbox control ignored (not connected via lala.cgi)");
+					return;
+				}
+				await localClient.localHandleWallboxControl(
+					this,
+					id,
+					parseInt(wallboxMatch[1], 10),
+					wallboxMatch[2],
+					state.val ?? false,
+				);
+				return;
+			}
+			if (this.config.control_wallbox_connector === "api") {
+				if (!this.config.control_api_active) {
+					this.log.warn("[API] API wallbox control ignored (API control not enabled)");
+					return;
+				}
+				await apiClient.apiHandleWallboxControl(
+					this,
+					parseInt(wallboxMatch[1], 10),
+					wallboxMatch[2],
+					state.val ?? false,
+				);
+				return;
+			}
+			this.log.warn("Wallbox control command ignored (no connector active)");
+			return;
+		}
+
+		if (!this.config.control_active) {
+			return;
+		}
+		if (!this.lalaConnected) {
+			this.log.warn(`[Local] Control command for ${controlId} ignored (not connected via lala.cgi)`);
+			return;
+		}
+		if (controlId === "ForceLoadBattery") {
+			const rawForceLoad = typeof state.val === "string" ? state.val.toLowerCase() : state.val;
+			let forceLoad;
+			if (rawForceLoad === true || rawForceLoad === 1 || rawForceLoad === "true" || rawForceLoad === "1") {
+				forceLoad = true;
+			} else if (
+				rawForceLoad === false ||
+				rawForceLoad === 0 ||
+				rawForceLoad === "false" ||
+				rawForceLoad === "0"
+			) {
+				forceLoad = false;
+			}
+			if (forceLoad === undefined) {
+				this.log.warn(`[Local] Invalid ForceLoadBattery value ignored: ${state.val}`);
+				return;
+			}
+			const payload = forceLoad ? batteryOn : batteryOff;
+			this.log.info(`[Local] ${forceLoad ? "Enable" : "Disable"} force battery charging...`);
+			await localClient.localSendControl(
+				this,
+				id,
+				payload,
+				`setting force battery charging to ${forceLoad}`,
+				forceLoad,
+			);
+			return;
+		}
+		if (controlId === "RebootAppliance") {
+			if (!this.config.control_reboot) {
+				this.log.warn("[Local] Reboot command ignored (control_reboot not enabled in config)");
+				return;
+			}
+			if (state.val) {
+				this.log.info("[Local] Rebooting appliance...");
+				await localClient.localSendControl(this, id, rebootAppliance, "rebooting appliance", true);
 			}
 		}
 	}
@@ -1346,127 +1678,10 @@ class Senec extends utils.Adapter {
 
 		// --- User control commands (ack = false) ---
 		if (!state.ack) {
-			this.log.debug(`State changed: ${id} ( ${JSON.stringify(state)} )`);
-
-			const controlId = id.slice(`${this.namespace}.control.`.length);
-
-			// Web controls (mein-senec.de) — independent gate
-			if (
-				controlId.startsWith("EmergencyPower.") ||
-				controlId.startsWith("PeakShaving.") ||
-				controlId.startsWith("SGReady.")
-			) {
-				if (
-					!this.config.web_use ||
-					!this.config.control_web_active ||
-					!this.webConnected ||
-					this.webMasterPlantNumber === null
-				) {
-					this.log.warn(
-						`[Web] Web control command for ${controlId} ignored (mein-senec.de control not enabled or not connected)`,
-					);
-					return;
-				}
-				await webClient.webHandleControl(this, controlId, state);
-				return;
+			if (id.startsWith(`${this.namespace}.control.`)) {
+				this.log.debug(`State changed: ${id} ( ${JSON.stringify(state)} )`);
+				await this.dispatchControlChange(id, state);
 			}
-
-			// Socket controls — multi-connector, check before local gate
-			const socketMatch = controlId.match(/^Sockets\.(\d+)\.(.+)$/);
-			if (socketMatch) {
-				if (this.config.control_sockets_connector === "local") {
-					if (!this.config.control_active || !this.lalaConnected) {
-						this.log.warn("[Local] Local socket control ignored (not connected via lala.cgi)");
-						return;
-					}
-					const socketVal = state.val ?? false;
-					await localClient.localHandleSocketControl(
-						this,
-						id,
-						parseInt(socketMatch[1], 10),
-						socketMatch[2],
-						socketVal,
-					);
-					return;
-				}
-				if (this.config.control_sockets_connector === "web") {
-					if (!this.webConnected || this.webMasterPlantNumber === null) {
-						this.log.warn("[Web] Web socket control ignored (mein-senec.de not connected)");
-						return;
-					}
-					await webClient.webHandleSocketControl(this, parseInt(socketMatch[1], 10), socketMatch[2], state);
-					return;
-				}
-				this.log.warn("Socket control command ignored (no connector active)");
-				return;
-			}
-
-			// Wallbox controls — multi-connector, check before local gate
-			const wallboxMatch = controlId.match(/^Wallbox\.(\d+)\.(.+)$/);
-			if (wallboxMatch) {
-				if (this.config.control_wallbox_connector === "local") {
-					if (!this.config.control_active || !this.lalaConnected) {
-						this.log.warn("[Local] Local wallbox control ignored (not connected via lala.cgi)");
-						return;
-					}
-					const wbVal = state.val ?? false;
-					await localClient.localHandleWallboxControl(
-						this,
-						id,
-						parseInt(wallboxMatch[1], 10),
-						wallboxMatch[2],
-						wbVal,
-					);
-					return;
-				}
-				if (this.config.control_wallbox_connector === "api") {
-					if (!this.config.control_api_active) {
-						this.log.warn("[API] API wallbox control ignored (API control not enabled)");
-						return;
-					}
-					const apiWbVal = state.val ?? false;
-					await apiClient.apiHandleWallboxControl(
-						this,
-						parseInt(wallboxMatch[1], 10),
-						wallboxMatch[2],
-						apiWbVal,
-					);
-					return;
-				}
-				this.log.warn("Wallbox control command ignored (no connector active)");
-				return;
-			}
-
-			// Local-only controls — require control_active + lala.cgi
-			if (!this.config.control_active) {
-				return;
-			}
-			if (!this.lalaConnected) {
-				this.log.warn(`[Local] Control command for ${controlId} ignored (not connected via lala.cgi)`);
-				return;
-			}
-
-			// ForceLoadBattery
-			if (controlId === "ForceLoadBattery") {
-				const payload = state.val ? batteryOn : batteryOff;
-				this.log.info(`[Local] ${state.val ? "Enable" : "Disable"} force battery charging...`);
-				await localClient.localSendControl(this, id, payload, `setting force battery charging to ${state.val}`);
-				return;
-			}
-
-			// RebootAppliance
-			if (controlId === "RebootAppliance") {
-				if (!this.config.control_reboot) {
-					this.log.warn("[Local] Reboot command ignored (control_reboot not enabled in config)");
-					return;
-				}
-				if (state.val) {
-					this.log.info("[Local] Rebooting appliance...");
-					await localClient.localSendControl(this, id, rebootAppliance, "rebooting appliance");
-				}
-				return;
-			}
-
 			return;
 		}
 
@@ -1822,6 +2037,11 @@ class Senec extends utils.Adapter {
 	onUnload(callback) {
 		try {
 			this.unloaded = true;
+			this.controlApplyProtectedFields.clear();
+			this.controlApplyPending.clear();
+			this.controlApplyEvents.clear();
+			this.controlImmediateQueues.clear();
+			this.controlLastImmediate.clear();
 
 			if (this.abortController) {
 				// abort any ongoing API calls to prevent them from running after unload and to prevent memory leaks

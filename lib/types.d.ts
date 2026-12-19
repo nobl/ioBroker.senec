@@ -280,7 +280,8 @@ export interface SenecAdapter extends AdapterClass {
     getTotalRebuildStepsPerSystem(): number;
     clampEndDateToNow(endDate: Date): Date;
     buildMeasurementUrlAndPrefix(anlagenId: string | number, resolution: string, start: string, end: string, tier: string, wallbox?: { uuid: string; index: number }): { url: string; pfx: string };
-    localSendControl(stateId: string, payload: string, description: string): Promise<void>;
+    isControlSyncProtected(controlId: string): boolean;
+    localSendControl(stateId: string, payload: string, description: string, sentValue: boolean | number | string): Promise<boolean>;
     webLogin(deps?: object): Promise<boolean>;
     connectPoll(): Promise<void>;
     localPoll(isHighPrio: boolean, retry: number): Promise<void>;

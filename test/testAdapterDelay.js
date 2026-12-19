@@ -132,6 +132,11 @@ describe("the adapter's in-cycle wait", () => {
 			abortController: { abort: () => {} },
 			openapiPollTimer: null,
 			knownObjects: new Map(),
+			controlApplyProtectedFields: new Map(),
+			controlApplyPending: new Map(),
+			controlApplyEvents: new Map(),
+			controlImmediateQueues: new Map(),
+			controlLastImmediate: new Map(),
 			/** @param {object} handle - Timer handle */
 			clearTimeout: (handle) => cleared.push(handle),
 			log: { info: () => {} },

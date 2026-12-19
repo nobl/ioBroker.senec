@@ -1,26 +1,39 @@
 "use strict";
 
 /**
- * Regression tests for control-state subscription coverage.
+ * Regression tests for central control-state subscription ownership.
  *
  * The concern these guard against: control datapoints being created for a connector while
  * nothing subscribes to them, so a user writing to the state gets silence. That is a silent
  * failure — the state exists, accepts a write, and nothing happens.
  *
- * The invariant asserted here is coverage, not a particular call site: for every control
- * object a configuration creates, some subscription pattern must match it. Where that
- * subscription comes from (the connector itself, or main.js's blanket `control.*`) is an
- * implementation detail these tests deliberately do not pin down.
+ * The central subscription is established by main.js, and connectors must not add overlapping
+ * control subscriptions of their own.
  */
 
 const assert = require("node:assert/strict");
+const path = require("node:path");
+const proxyquire = require("proxyquire").noCallThru();
 
 const localClient = require("../lib/local-client");
 const apiClient = require("../lib/api-client");
 const webClient = require("../lib/web-client");
 
-/** main.js subscribes this set when control_active is on — see onReady. */
-const LOCAL_CONTROL_PATTERNS = ["control.*", "ENERGY.STAT_STATE", "SYS_UPDATE.USER_REBOOT_DEVICE"];
+const mainExport = proxyquire("../main", {
+	"@iobroker/adapter-core": {
+		Adapter: class FakeAdapter {
+			constructor() {}
+			on() {}
+		},
+		getAbsoluteDefaultDataDir: () => "/tmp",
+	},
+	axios: { create: () => ({}) },
+	"axios-cookiejar-support": {},
+	"tough-cookie": { CookieJar: class {} },
+	[path.resolve(__dirname, "../lib/local-client.js")]: {},
+	[path.resolve(__dirname, "../lib/web-client.js")]: {},
+	[path.resolve(__dirname, "../lib/api-client.js")]: {},
+});
 
 /**
  * Minimal adapter double that records object creation and subscriptions.
@@ -38,7 +51,16 @@ function makeAdapter(config, extra = {}) {
 		async setObjectNotExistsAsync(id) {
 			adapter.created.push(id);
 		},
+		subscribeStates(pattern) {
+			adapter.subscribed.push(pattern);
+		},
 		async subscribeStatesAsync(pattern) {
+			adapter.subscribed.push(pattern);
+		},
+		subscribeForeignStates(pattern) {
+			adapter.subscribed.push(pattern);
+		},
+		async subscribeForeignStatesAsync(pattern) {
 			adapter.subscribed.push(pattern);
 		},
 		async setState() {},
@@ -50,35 +72,6 @@ function makeAdapter(config, extra = {}) {
 		...extra,
 	};
 	return adapter;
-}
-
-/**
- * Whether an ioBroker subscription pattern matches a state id.
- * Only the trailing `*` form is used by this adapter.
- *
- * @param {string} pattern - Subscription pattern
- * @param {string} id - State id relative to the instance namespace
- * @returns {boolean} True when the pattern covers the id
- */
-function patternMatches(pattern, id) {
-	if (!pattern.includes("*")) {
-		return pattern === id;
-	}
-	return id.startsWith(pattern.slice(0, pattern.indexOf("*")));
-}
-
-/**
- * Every created control state must be covered by at least one subscription.
- *
- * @param {object} adapter - Fake adapter after control creation ran
- * @param {string[]} extraPatterns - Patterns subscribed elsewhere (main.js)
- * @returns {string[]} Created control states with no matching subscription
- */
-function uncovered(adapter, extraPatterns = []) {
-	const patterns = [...adapter.subscribed, ...extraPatterns];
-	return adapter.created
-		.filter((id) => id.startsWith("control.") && id.split(".").length > 2)
-		.filter((id) => !patterns.some((p) => patternMatches(p, id)));
 }
 
 /**
@@ -111,7 +104,20 @@ async function createAllControls(config, extra = {}) {
 }
 
 describe("control subscription coverage", () => {
-	it("local-only: control.* from main.js covers the local controls", async () => {
+	it("subscribes to control.* before connector startup", async () => {
+		const adapter = mainExport({});
+		const subscribed = [];
+		adapter.subscribeStatesAsync = async (pattern) => {
+			subscribed.push(pattern);
+			throw new Error("stop startup after subscription");
+		};
+		adapter.logError = () => {};
+		adapter.updateConnectionStatus = async () => {};
+		await adapter.onReady();
+		assert.deepEqual(subscribed, ["control.*"]);
+	});
+
+	it("local-only: the local controls are created", async () => {
 		const adapter = await createAllControls({
 			control_active: true,
 			control_api_active: false,
@@ -128,10 +134,9 @@ describe("control subscription coverage", () => {
 			adapter.created.some((id) => id.startsWith("control.Wallbox.")),
 			"local wallbox controls should be created",
 		);
-		assert.deepEqual(uncovered(adapter, LOCAL_CONTROL_PATTERNS), []);
 	});
 
-	it("web-only: web controls are subscribed without control_active", async () => {
+	it("web-only: the web controls are created without control_active", async () => {
 		const adapter = await createAllControls({
 			control_active: false,
 			control_api_active: false,
@@ -144,13 +149,6 @@ describe("control subscription coverage", () => {
 			adapter.created.some((id) => id.startsWith("control.EmergencyPower.")),
 			"web controls should be created",
 		);
-		// main.js contributes nothing here — control_active is off
-		assert.deepEqual(
-			uncovered(adapter),
-			[],
-			"web controls must be covered by the web connector's own subscriptions",
-		);
-		assert.ok(adapter.subscribed.includes("control.EmergencyPower.*"), "web connector subscribes its own controls");
 	});
 
 	it("web-only: no local or API controls leak in", async () => {
@@ -169,7 +167,7 @@ describe("control subscription coverage", () => {
 		);
 	});
 
-	it("API-only: wallbox controls are subscribed without control_active", async () => {
+	it("API-only: the wallbox controls are created without control_active", async () => {
 		const adapter = await createAllControls({
 			control_active: false,
 			control_api_active: true,
@@ -182,11 +180,9 @@ describe("control subscription coverage", () => {
 			adapter.created.some((id) => id.startsWith("control.Wallbox.")),
 			"API wallbox controls should be created",
 		);
-		assert.deepEqual(uncovered(adapter), [], "API wallbox controls must be covered without control_active");
-		assert.ok(adapter.subscribed.includes("control.Wallbox.*"));
 	});
 
-	it("all controls disabled: nothing is created and nothing is subscribed", async () => {
+	it("all controls disabled: no control datapoints are created", async () => {
 		const adapter = await createAllControls({
 			control_active: false,
 			control_api_active: false,
@@ -199,9 +195,23 @@ describe("control subscription coverage", () => {
 		assert.deepEqual(adapter.subscribed, []);
 	});
 
+	it("connectors never subscribe control states", async () => {
+		const adapter = await createAllControls({
+			control_active: true,
+			control_api_active: true,
+			control_web_active: true,
+			control_sockets_connector: "web",
+			control_wallbox_connector: "api",
+		});
+
+		assert.deepEqual(
+			adapter.subscribed.filter((pattern) => pattern.startsWith("control.")),
+			[],
+		);
+	});
+
 	it("local wallbox controls are never created without control_active", async () => {
-		// They are the one family with no subscription of their own — they depend entirely on
-		// main.js's control.* subscription, which only exists when control_active is set.
+		// Local wallbox creation itself remains gated by control_active.
 		const adapter = await createAllControls({
 			control_active: false,
 			control_api_active: false,

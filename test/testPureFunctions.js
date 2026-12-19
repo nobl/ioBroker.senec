@@ -439,6 +439,57 @@ describe("redactAuthHtml", () => {
 	});
 });
 
+describe("redactResponseBody", () => {
+	it("masks credential keys, Bearer values, serial-like values and addresses while keeping ordinary data", () => {
+		const out = authHelpers.redactResponseBody({
+			access_token: "access-secret",
+			refresh_token: "refresh-secret",
+			password: "password-secret",
+			secret: "secret-value",
+			authorization: "authorization-value",
+			api_key: "api-key-value",
+			cookie: "cookie-value",
+			bearer: "Bearer abc.def.ghi",
+			serial: "SENEC-1234567890",
+			mail: "user@example.com",
+			tokenState: "GRANTED",
+			ordinary: "visible",
+		});
+		for (const value of [
+			"access-secret",
+			"refresh-secret",
+			"password-secret",
+			"secret-value",
+			"authorization-value",
+			"api-key-value",
+			"cookie-value",
+			"abc.def.ghi",
+			"SENEC-1234567890",
+			"user@example.com",
+		]) {
+			assert.equal(out.includes(value), false, `${value} was not masked`);
+		}
+		assert.ok(out.includes('"tokenState":"GRANTED"'));
+		assert.ok(out.includes('"ordinary":"visible"'));
+	});
+
+	it("masks token-suffix keys in snake_case and camelCase but leaves ISO timestamps intact", () => {
+		const out = authHelpers.redactResponseBody({
+			access_token: "snake-secret",
+			sessionToken: "session-secret",
+			csrfToken: "csrf-secret",
+			apiToken: "api-secret",
+			tokenState: "GRANTED",
+			createdAt: "2026-12-18T10:53:41Z",
+		});
+		for (const value of ["snake-secret", "session-secret", "csrf-secret", "api-secret"]) {
+			assert.equal(out.includes(value), false, `${value} was not masked`);
+		}
+		assert.ok(out.includes("2026-12-18T10:53:41Z"));
+		assert.ok(out.includes('"tokenState":"GRANTED"'));
+	});
+});
+
 describe("redactAuthUrl", () => {
 	it("masks the single-use login code but keeps the endpoint readable", () => {
 		const url = authHelpers.redactAuthUrl(

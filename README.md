@@ -157,6 +157,10 @@ I am grateful to everyone who supports my work through GitHub Sponsors and in ot
   Placeholder for the next version (at the beginning of the line):
   ### **WORK IN PROGRESS**
 -->
+### **WORK IN PROGRESS**
+- Fixed: **Control states use one central subscription and dispatcher. Edits made during an Apply run are kept and sent by the queued Apply. Wallbox Apply no longer runs twice, sends the fast-charge setting only when you wrote it or it differs from the last known device value, and keeps pending edits after a failed Apply. Response logging redacts token-like fields, email addresses and serial-like identifiers. ForceLoadBattery and emergency reserve inputs reject invalid values with a warning. Writes to controls whose connectors are disabled or unavailable are ignored with a warning, except ForceLoadBattery and RebootAppliance, which return silently when control_active is off.**
+- Dependency Updates
+
 ### 2.16.8 (2026-12-16)
 - Fixed: **The SENEC App API answered every request with 401.** SENEC moved the systems endpoint to a new host and now refuses requests whose User-Agent does not look like the SENEC app. The App API and its login therefore always send the SENEC app's User-Agent; the *User-Agent* setting no longer applies to them and still controls the local device, SENEC.Connect and the local OpenAPI. A new *App API User-Agent* field overrides the built-in value should SENEC change what it accepts again; see `docs/APP_API_USER_AGENT.md`.
 - Dependency Updates
