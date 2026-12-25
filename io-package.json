@@ -1,8 +1,21 @@
 {
   "common": {
     "name": "senec",
-    "version": "2.16.9",
+    "version": "2.16.10",
     "news": {
+      "2.16.10": {
+        "en": "Fixed: **The adapter could fail to start with \"Cannot find module … create_cookie_agent\" if a broken release of the `http-cookie-agent` dependency had been installed. Updating the adapter replaces it (#570).**\nDependency Updates",
+        "de": "Behoben: **Der Adapter konnte mit „Cannot find module... create_cookie_agent“ nicht starten, wenn eine defekte Version der `HTTP-Cookie-Agent`-Abhängigkeit installiert war. Der Adapter ersetzt ihn (#570) . **\nUpdates zu Abhängigkeiten",
+        "ru": "Исправлено: **Адаптер мог не запускаться с надписью «Не удается найти модуль... create_cookie_agent», если была установлена сломанная версия зависимости `http-cookie-agent`. Обновление адаптера заменяет его (#570) . **\nОбновления зависимостей",
+        "pt": "Corrigido: **O adaptador poderia não iniciar com “Can't find module... create_cookie_agent” se uma versão quebrada da dependência `http-cookie-agent` fosse instalada. Atualizar o adaptador o substitui (#570) . **\nAtualizações de dependência",
+        "nl": "Opgelost: **De adapter kon niet starten met „Kan module niet vinden... create_cookie_agent” als er een kapotte release van de `http-cookie-agent` afhankelijkheid was geïnstalleerd. Als u de adapter bijwerkt, wordt deze vervangen (#570) . **\nUpdates voor afhankelijkheden",
+        "fr": "Corrigé :**L'adaptateur ne démarrait pas avec « Impossible de trouver le module... create_cookie_agent » si une version cassée de la dépendance « http-cookie-agent » avait été installée. Mettre à jour l'adaptateur le remplace (#570) . **\nMises à jour sur la dépendance",
+        "it": "Risolto: **L'adattatore poteva non avviarsi con «Cannot find module... create_cookie_agent» se era installata una versione non funzionante. L'adattatore lo sostituisce (#570) . **\nUpdate sulle dipendenze",
+        "es": "Corregido: **El adaptador podía no empezar con «No se encuentra el módulo... create_cookie_agent» si se había instalado una versión rota de la dependencia `http-cookie-agent`. Actualizar el adaptador lo reemplaza (#570) . **\nActualizaciones de dependencia",
+        "pl": "Naprawiono: **Adapter mógł nie uruchomić się od „Nie można znaleźć modułu... create_cookie_agent”, jeśli zainstalowano uszkodzoną wersję zależności „http-cookie-agent”. Aktualizacja adaptera zastępuje go (#570) . **\nAktualizacje zależności",
+        "uk": "Виправлено: **Адаптер не міг запуститися з «Не вдається знайти модуль... create_cookie_agent», якщо було встановлено зламаний випуск залежності `http-cookie-agent`. Оновлення адаптера замінює його (#570) .** \nОновлення залежностей",
+        "zh-cn": "修复：**如果安装了 “http-cookie-agent” 依赖项的损坏版本，则适配器可能无法以 “找不到模块... create_cookie_agent” 启动。更新适配器会取代它 (#570)。**\n依赖项更新"
+      },
       "2.16.9": {
         "en": "Fixed: **Control states use one central subscription and dispatcher. Edits made during an Apply run are kept and sent by the queued Apply. Wallbox Apply no longer runs twice, sends the fast-charge setting only when you wrote it or it differs from the last known device value, and keeps pending edits after a failed Apply. Response logging redacts token-like fields, email addresses and serial-like identifiers. ForceLoadBattery and emergency reserve inputs reject invalid values with a warning. Writes to controls whose connectors are disabled or unavailable are ignored with a warning, except ForceLoadBattery and RebootAppliance, which return silently when control_active is off.**\nDependency Updates",
         "de": "Behoben: **Kontrollstaaten nutzen ein zentrales Abo und Dispatcher. Änderungen von Apply werden gespeichert und versendet. Wallbox Apply läuft nicht mehr zweimal, sendet die Schnellladefunktion nur, wenn Sie sie eingegeben haben oder vom letzten Geräte-Wert abweicht. Das Antwortlog redigiert Token-ähnliche Felder, E-Mail-Adressen und Seriennummern. ForceLoadBattery- und Notreserveeingänge melden ungültige Werte mit Warnung. Schreibt an Steuerungen, deren Stecker aus sind, werden mit einer Warnung ignoriert, außer ForceLoadBattery und RebootAppliance, die still zurückkehren, wenn Control_Active aus ist. **\nUpdates zu Abhängigkeiten",
@@ -80,19 +93,6 @@
         "pl": "Nowość: **Kolory wykresu można zmienić.** Na wykresie *Live Power* i na karcie *Historia pomiarów* znajduje się przycisk **Kolory**, który otwiera selektor na serię oraz przycisk **Domyślne kolory**, który odwraca je wszystkie. Typ zachowuje jeden kolor na obu wykresach, więc wystarczy ustawienie PV raz; seria porównawcza nie ma nic do wyboru, ponieważ jest narysowana w kolorze własnego typu. Paleta jest przechowywana w adapterze, a nie w przeglądarce, więc telefon i tablet ścienny patrzący na ten sam system zgadzają się na to — a kolor zmieniony na jednej stronie pojawia się na każdej innej otwartej stronie.\nZmiana: Poziom naładowania akumulatora jest teraz rysowany w jednym kolorze, a nie w dwóch - linia stanu naładowania wykresu na żywo przyjmuje fioletowy kolor z historii pomiarów, a linia ściany wykresu na żywo przesuwa się do odcienia całkowitego zużycia skrzynki ściennej przepływu energii, więc oba są nadal oddzielone. Oba są wybieralne.",
         "uk": "Нове: **Кольори діаграми можна змінювати.** Діаграма *Жива потужність* та вкладка*Історія вимірювань* містять кнопку**Кольори**, яка відкриває вибір для кожної серії, а також кнопку**Кольори за замовчування**, яка повертає їх усі назад. Тип зберігає один колір на обох діаграмах, тому достатньо встановити PV один раз; серію порівняння немає чого вибирати, оскільки вона намальована кольором власного типу. Палітра зберігається в адаптері, а не в браузері, тому телефон і настінний планшет, дивлячись на одну систему, погоджуються на ній - і колір, змінений на одній сторінці, з'являється на будь-якій іншій відкритій сторінці.\nЗміни: Рівень заряду акумулятора зараз малюється одним кольором, а не двома - лінія стану заряду живої діаграми бере фіолетову історію вимірювань, яка вже використовувалася, а лінія настінної коробки живої діаграми переміщується до тіні загального використання настінного потоку енергії, тому обидва все ще розділені. Обидва можна вибрати.",
         "zh-cn": "新增：**图表颜色可以更改。** *Live Power*图表和*测量历史记录*选项卡均带有**颜色**按钮，可为每个系列打开一个选择器，另外还有一个**默认颜色**按钮，可将它们全部放回原处。一个类型在两个图表上都保持一种颜色，因此设置一次PV就足够了；比较序列没有什么可选择的，因为它是用自己的类型的颜色绘制的。调色板存储在适配器中，而不是存储在浏览器中，因此查看同一系统的手机和壁挂式平板电脑会达成共识，并且一页上更改的颜色会出现在打开的任何其他页面上。\n更改：电池电量现在是用一种颜色而不是两种颜色绘制——实时图表的充电状态线采用紫色表示已经使用的测量历史记录，实时图表的墙盒线移至能量流壁箱总消耗的阴影，因此两者仍然是区分的。两者都是可挑选的。"
-      },
-      "2.16.3": {
-        "en": "dependency updates",
-        "de": "Updates zu Abhängigkeiten",
-        "ru": "обновления зависимостей",
-        "pt": "atualizações de dependência",
-        "nl": "updates van de afhankelijkheid",
-        "fr": "mises à jour de dépendance",
-        "it": "novità sulle dipendenze",
-        "es": "actualizaciones de dependencias",
-        "pl": "aktualizacje zależności",
-        "uk": "оновлення залежностей",
-        "zh-cn": "依赖项更新"
       }
     },
     "messages": [
