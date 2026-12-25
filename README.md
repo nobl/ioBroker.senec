@@ -157,6 +157,9 @@ I am grateful to everyone who supports my work through GitHub Sponsors and in ot
   Placeholder for the next version (at the beginning of the line):
   ### **WORK IN PROGRESS**
 -->
+### **WORK IN PROGRESS**
+- Dependency Updates
+
 ### 2.16.9 (2026-12-19)
 - Fixed: **Control states use one central subscription and dispatcher. Edits made during an Apply run are kept and sent by the queued Apply. Wallbox Apply no longer runs twice, sends the fast-charge setting only when you wrote it or it differs from the last known device value, and keeps pending edits after a failed Apply. Response logging redacts token-like fields, email addresses and serial-like identifiers. ForceLoadBattery and emergency reserve inputs reject invalid values with a warning. Writes to controls whose connectors are disabled or unavailable are ignored with a warning, except ForceLoadBattery and RebootAppliance, which return silently when control_active is off.**
 - Dependency Updates
