@@ -28,7 +28,7 @@
     "url": "https://github.com/nobl/ioBroker.senec.git"
   },
   "dependencies": {
-    "@iobroker/adapter-core": "^3.4.3",
+    "@iobroker/adapter-core": "^3.5.0",
     "axios": "^1.22.0",
     "axios-cookiejar-support": "^7.0.1",
     "tough-cookie": "^6.1.1"
