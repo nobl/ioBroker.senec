@@ -158,6 +158,7 @@ I am grateful to everyone who supports my work through GitHub Sponsors and in ot
   ### **WORK IN PROGRESS**
 -->
 ### **WORK IN PROGRESS**
+- Fixed: **The adapter could fail to start with "Cannot find module … create_cookie_agent" if a broken release of the `http-cookie-agent` dependency had been installed. Updating the adapter replaces it (#570).**
 - Dependency Updates
 
 ### 2.16.9 (2026-12-19)
