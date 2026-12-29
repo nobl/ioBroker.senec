@@ -1049,8 +1049,8 @@ class Senec extends utils.Adapter {
 	 */
 	createLocalAgent() {
 		this._localTlsMode = "none";
-		// TOFU fingerprint validation in localDoGet provides identity verification until negotiateLocalTls upgrades
-		return new https.Agent({ ...this._localAgentOptions, rejectUnauthorized: false }); // CodeQL: intentional — TOFU fingerprint validation provides identity verification
+		// The peer is not verified in any way until negotiateLocalTls() sets a mode
+		return new https.Agent({ ...this._localAgentOptions, rejectUnauthorized: false }); // CodeQL: accepted risk — see docs/TLS_TOFU_REVIEW.md
 	}
 
 	/**
@@ -1232,7 +1232,7 @@ class Senec extends utils.Adapter {
 		const isIp = /^[\d.]+$/.test(host) || host.includes(":");
 		return new Promise((resolve) => {
 			// Must bypass CA validation to probe the device's cert fingerprint (TOFU)
-			const opts = { rejectUnauthorized: false }; // CodeQL: intentional — TOFU fingerprint validation provides identity verification
+			const opts = { rejectUnauthorized: false }; // CodeQL: accepted risk — this only reads the fingerprint
 			if (!isIp) {
 				opts.servername = host;
 			}
@@ -1297,7 +1297,7 @@ class Senec extends utils.Adapter {
 			await this.writeTlsState("_local.tls.cachedCaPem", "");
 		}
 
-		// Step 3+4: TOFU — fingerprint pinning
+		// Step 3+4: TOFU — record the fingerprint and report changes
 		const storedFp = await this.readTlsState("_local.tls.fingerprint");
 		const deviceFp = await this.getDeviceFingerprint();
 
@@ -1308,8 +1308,8 @@ class Senec extends utils.Adapter {
 			return;
 		}
 
-		// TOFU agent — CA validation bypassed, identity verified via fingerprint in localDoGet
-		const tofuAgent = new https.Agent({ ...this._localAgentOptions, rejectUnauthorized: false }); // CodeQL: intentional — TOFU fingerprint validation provides identity verification
+		// TOFU agent — no CA validation; a changed fingerprint is logged and accepted
+		const tofuAgent = new https.Agent({ ...this._localAgentOptions, rejectUnauthorized: false }); // CodeQL: accepted risk — TOFU detects a changed certificate, it does not block one
 		this.swapLocalAgent(tofuAgent);
 		this._localTlsMode = "tofu";
 		await this.setState("_local.tls.mode", "tofu", true);
