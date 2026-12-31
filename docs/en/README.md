@@ -287,6 +287,8 @@ Worth knowing before you file: implausible readings usually come from the applia
 
 The adapter includes a full-featured web dashboard accessible at `http://<iobroker-ip>:8082/senec/`. It requires the ioBroker.web adapter and appears on the ioBroker.web welcome page.
 
+With more than one instance installed, a selector in the header switches between them. The page shows the instance named in the URL (`/senec/?instance=1`), otherwise the one last selected in this browser, otherwise the enabled instance with the lowest number. Appliance logs and certificate upload need the selected instance to be running.
+
 Features:
 - Dark and light theme (toggle in the top bar)
 - Internationalization — 11 languages, follows browser locale

@@ -78,6 +78,8 @@
     "grid_skew": "Desvío de fase",
     "grid_skew_active": "Activo",
     "grid_voltage": "Voltaje",
+    "instance_disabled": "apagado",
+    "instance_label": "Instancia de adaptador",
     "livechart_battery": "Batería",
     "livechart_grid": "Red",
     "livechart_history_hint": "Para agregar un estado faltante, abra la configuración de su objeto en ioBroker y habilite un adaptador de historial (History, SQL o InfluxDB).",

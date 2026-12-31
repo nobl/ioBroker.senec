@@ -48,6 +48,8 @@ function makeSocket() {
 				cb(null, socket.dbStates || {});
 			} else if (name === "getObject") {
 				cb(null, { native: { lala_use: true }, common: { language: "en" } });
+			} else if (name === "getObjectView") {
+				cb(null, { rows: socket.instanceRows || [] });
 			} else {
 				cb(null, null);
 			}
@@ -101,6 +103,7 @@ function loadApp(socket) {
 		innerHTML: "",
 		addEventListener: noop,
 		focus: noop,
+		appendChild: noop,
 	});
 	const context = vm.createContext({
 		io: { connect: () => socket },
@@ -115,6 +118,8 @@ function loadApp(socket) {
 			documentElement: { classList: { add: noop, remove: noop, contains: () => false }, lang: "en" },
 			body: { classList: { add: noop, remove: noop, contains: () => false } },
 		},
+		URL,
+		URLSearchParams,
 		window: {
 			location: { search: "" },
 			addEventListener: noop,
@@ -346,5 +351,68 @@ describe("dashboard — socket lifecycle", () => {
 
 			assert.equal(ctx.chartColors.get("house"), "#070809");
 		});
+	});
+});
+
+/**
+ * @param {number} id - Instance number
+ * @param {boolean} [enabled] - Whether the instance is enabled
+ * @returns {object} A row of the instance view
+ */
+function instanceRow(id, enabled = true) {
+	return { id: `system.adapter.senec.${id}`, value: { common: { enabled } } };
+}
+
+describe("dashboard — instance selection", () => {
+	/**
+	 * @param {object[]} rows - Installed instances
+	 * @param {string} [search] - Query string of the page
+	 * @param {string|null} [stored] - Remembered instance
+	 * @returns {object} The app after the socket became ready
+	 */
+	function start(rows, search = "", stored = null) {
+		const socket = makeSocket();
+		socket.instanceRows = rows;
+		const ctx = loadApp(socket);
+		ctx.window.location.search = search;
+		ctx.window.localStorage = { getItem: () => stored, setItem: () => undefined };
+		ctx.app.conn = socket;
+		ctx.app.onSocketLoaded();
+		socket.becomeReady();
+		ctx.app.context = ctx;
+		return ctx.app;
+	}
+
+	it("shows the only instance, whatever its number", () => {
+		assert.strictEqual(start([instanceRow(3)]).namespace, "senec.3");
+	});
+
+	it("prefers the lowest enabled instance", () => {
+		assert.strictEqual(start([instanceRow(2), instanceRow(0, false), instanceRow(1)]).namespace, "senec.1");
+	});
+
+	it("prefers the URL over the remembered instance", () => {
+		const rows = [instanceRow(0), instanceRow(1), instanceRow(2)];
+		assert.strictEqual(start(rows, "?instance=2", "1").namespace, "senec.2");
+		assert.strictEqual(start(rows, "", "1").namespace, "senec.1");
+	});
+
+	it("offers the selector only when there is more than one instance", () => {
+		for (const [rows, expected] of [
+			[[instanceRow(3)], 0],
+			[[instanceRow(0), instanceRow(3, false)], 2],
+		]) {
+			const app = start(rows);
+			const options = [];
+			const select = { hidden: true, setAttribute: () => undefined, appendChild: (o) => options.push(o) };
+			app.context.document.getElementById = () => select;
+			app.renderInstanceSelect();
+			assert.strictEqual(options.length, expected);
+			assert.strictEqual(select.hidden, expected === 0);
+		}
+	});
+
+	it("ignores a request for an instance that is not installed", () => {
+		assert.strictEqual(start([instanceRow(3)], "?instance=7", "5").namespace, "senec.3");
 	});
 });

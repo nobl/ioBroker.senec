@@ -289,6 +289,8 @@ Vorab noch: Unplausible Werte stammen meist vom Gerät und nicht vom Adapter. Er
 
 Der Adapter enthält ein vollständiges Web-Dashboard, erreichbar unter `http://<iobroker-ip>:8082/senec/`. Es benötigt den ioBroker.web Adapter und erscheint auf der ioBroker.web Startseite.
 
+Sind mehrere Instanzen installiert, lässt sich über eine Auswahl in der Titelleiste zwischen ihnen wechseln. Angezeigt wird die in der URL genannte Instanz (`/senec/?instance=1`), sonst die in diesem Browser zuletzt ausgewählte, sonst die aktivierte Instanz mit der niedrigsten Nummer. Geräte-Logs und Zertifikat-Upload setzen voraus, dass die ausgewählte Instanz läuft.
+
 Funktionen:
 - Dunkles und helles Design (umschaltbar in der Titelleiste)
 - Internationalisierung — 11 Sprachen, folgt der Browser-Spracheinstellung

@@ -78,6 +78,8 @@
     "grid_skew": "Phasenversatz",
     "grid_skew_active": "Aktiv",
     "grid_voltage": "Stromspannung",
+    "instance_disabled": "deaktiviert",
+    "instance_label": "Adapterinstanz",
     "livechart_battery": "Batterie",
     "livechart_grid": "Netz",
     "livechart_history_hint": "Um einen fehlenden Datenpunkt zu ergänzen, öffnen Sie dessen Objekteinstellungen in ioBroker und aktivieren Sie einen History-Adapter (History, SQL oder InfluxDB).",

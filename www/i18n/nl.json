@@ -78,6 +78,8 @@
     "grid_skew": "Fase scheef",
     "grid_skew_active": "Actief",
     "grid_voltage": "Spanning",
+    "instance_disabled": "uitgeschakeld",
+    "instance_label": "Adapterinstantie",
     "livechart_battery": "Batterij",
     "livechart_grid": "Rooster",
     "livechart_history_hint": "Om een ​​ontbrekende status toe te voegen, opent u de objectinstellingen in ioBroker en schakelt u een geschiedenisadapter in (Geschiedenis, SQL of InfluxDB).",

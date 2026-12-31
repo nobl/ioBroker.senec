@@ -1,5 +1,7 @@
 {
     "dashboard_title": "SENEC Dashboard",
+    "instance_label": "Adapter instance",
+    "instance_disabled": "switched off",
     "connecting": "Connecting to ioBroker...",
     "disconnected": "Disconnected from ioBroker. Reconnecting...",
     "socket_error": "Could not load socket.io client library. Is ioBroker.web running?",

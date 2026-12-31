@@ -78,6 +78,8 @@
     "grid_skew": "Disallineamento di fase",
     "grid_skew_active": "Attivo",
     "grid_voltage": "Voltaggio",
+    "instance_disabled": "spento",
+    "instance_label": "Istanza dell'adattatore",
     "livechart_battery": "Batteria",
     "livechart_grid": "Griglia",
     "livechart_history_hint": "Per aggiungere uno stato mancante, apri le impostazioni dell'oggetto in ioBroker e abilita un adattatore della cronologia (History, SQL o InfluxDB).",

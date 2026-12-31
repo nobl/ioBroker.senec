@@ -12,7 +12,8 @@
  * hand-written replica of its state-update decision instead, and the replica was free to drift
  * from the real handler without any test noticing.
  */
-const NAMESPACE = "senec.0";
+/** localStorage key of the instance last chosen in this browser */
+const INSTANCE_STORAGE_KEY = "senec.dashboard.instance";
 
 /**
  * OpenAPI sections whose writes are live power readings, derived from the one list of routes.
@@ -29,7 +30,10 @@ const OPENAPI_POWER_SECTIONS = OPENAPI_ROUTE_SECTIONS.filter(function (section) 
 });
 
 var app = {
-	namespace: NAMESPACE,
+	/** @type {string|null} Namespace of the instance shown, null until it has been looked up */
+	namespace: null,
+	/** @type {{ id: number, enabled: boolean }[]} Installed senec instances, lowest first */
+	instances: [],
 	conn: null,
 
 	/**
@@ -165,16 +169,16 @@ var app = {
 
 		// Re-read config when adapter object changes (user changed settings)
 		this.conn.on("objectChange", function (id, obj) {
-			if (id === `system.adapter.${NAMESPACE}` && obj && obj.native) {
+			if (id === `system.adapter.${app.namespace}` && obj && obj.native) {
 				app.config = obj.native;
 				app.renderDashboard();
 			}
 		});
 		this.conn.on("stateChange", function (id, state) {
-			if (!id.startsWith(`${NAMESPACE}.`)) {
+			if (!id.startsWith(`${app.namespace}.`)) {
 				return;
 			}
-			var shortId = id.substring(NAMESPACE.length + 1);
+			var shortId = id.substring(app.namespace.length + 1);
 			if (!state) {
 				// A deletion. Dropping it from the cache rather than ignoring it is what
 				// lets a collection shrink on an open page: the adapter removes a wallbox
@@ -204,36 +208,153 @@ var app = {
 		this._hasConnected = true;
 		this.socketLive = true;
 		document.getElementById("error-banner").style.display = "none";
-		// Object subscriptions live on the server side of the socket, so a reconnect loses them
-		// and they have to be asked for again — including the adapter object carrying the
-		// connector enable flags that every card now tests before rendering a value.
-		app.conn.emit("subscribeObjects", `system.adapter.${NAMESPACE}`);
-		// Load i18n, config, and states — render once all are ready
-		i18n.init(app.conn).then(function () {
-			i18n.applyAll();
-			// Anything a tab click asked for while the dictionaries were loading
-			// was skipped by _doRender — draw it now that the text is available.
-			app.renderDashboard();
-			app.loadConfig();
-			// Rebuilds the state cache from scratch, which is how a state deleted while the
-			// socket was down leaves the page. The gap fill waits for it: `subscribe` only
-			// *emits* getStates, so running straight on would resolve the source against a
-			// cache as old as the outage, and query the wrong connector's state ids.
-			app.subscribe(function () {
-				app._readyPending = false;
-				// A dropped socket leaves a hole in the middle of the chart buffer. No other
-				// path asks for it: the pan and zoom backfills compare the visible window
-				// against the oldest edge they have requested, which a gap at the newest edge
-				// never trips.
-				if (reconnected) {
-					liveChart.resumeAfterReconnect(app.conn, NAMESPACE, app.connectors);
-				}
+		this.resolveInstance(function () {
+			// Object subscriptions live on the server side of the socket, so a reconnect loses them
+			// and they have to be asked for again — including the adapter object carrying the
+			// connector enable flags that every card now tests before rendering a value.
+			app.conn.emit("subscribeObjects", `system.adapter.${app.namespace}`);
+			// Load i18n, config, and states — render once all are ready
+			i18n.init(app.conn).then(function () {
+				i18n.applyAll();
+				app.renderInstanceSelect();
+				// Anything a tab click asked for while the dictionaries were loading
+				// was skipped by _doRender — draw it now that the text is available.
+				app.renderDashboard();
+				app.loadConfig();
+				// Rebuilds the state cache from scratch, which is how a state deleted while the
+				// socket was down leaves the page. The gap fill waits for it: `subscribe` only
+				// *emits* getStates, so running straight on would resolve the source against a
+				// cache as old as the outage, and query the wrong connector's state ids.
+				app.subscribe(function () {
+					app._readyPending = false;
+					// A dropped socket leaves a hole in the middle of the chart buffer. No other
+					// path asks for it: the pan and zoom backfills compare the visible window
+					// against the oldest edge they have requested, which a gap at the newest edge
+					// never trips.
+					if (reconnected) {
+						liveChart.resumeAfterReconnect(app.conn, app.namespace, app.connectors);
+					}
+				});
 			});
 		});
 	},
 
+	/**
+	 * Decide which instance the page shows: `?instance=N`, else the one last chosen in this
+	 * browser, else the lowest enabled one. Decided once per page load.
+	 *
+	 * @param {function(): void} done - Called once `namespace` is set
+	 */
+	resolveInstance: function (done) {
+		if (this.namespace) {
+			done();
+			return;
+		}
+		this.conn.emit(
+			"getObjectView",
+			"system",
+			"instance",
+			{ startkey: "system.adapter.senec.", endkey: "system.adapter.senec.\u9999" },
+			function (err, res) {
+				var found = [];
+				var rows = (!err && res && res.rows) || [];
+				for (var i = 0; i < rows.length; i++) {
+					var match = /^system\.adapter\.senec\.(\d+)$/.exec(rows[i].id);
+					if (match) {
+						var common = rows[i].value && rows[i].value.common;
+						found.push({ id: Number(match[1]), enabled: !!(common && common.enabled) });
+					}
+				}
+				found.sort(function (x, y) {
+					return x.id - y.id;
+				});
+				app.instances = found;
+				app.namespace = `senec.${app.pickInstance(found)}`;
+				done();
+			},
+		);
+	},
+
+	/**
+	 * @param {{ id: number, enabled: boolean }[]} found - Installed instances, lowest first
+	 * @returns {number} Instance number to show
+	 */
+	pickInstance: function (found) {
+		var stored = null;
+		try {
+			stored = window.localStorage.getItem(INSTANCE_STORAGE_KEY);
+		} catch {
+			// Storage blocked by the browser
+		}
+		var requested = [new URLSearchParams(window.location.search).get("instance"), stored];
+		for (var i = 0; i < requested.length; i++) {
+			var value = requested[i];
+			if (value === null || !/^\d+$/.test(value)) {
+				continue;
+			}
+			var id = Number(value);
+			// Without a list there is nothing to check the request against
+			if (
+				!found.length ||
+				found.some(function (entry) {
+					return entry.id === id;
+				})
+			) {
+				return id;
+			}
+		}
+		var first =
+			found.find(function (entry) {
+				return entry.enabled;
+			}) || found[0];
+		return first ? first.id : 0;
+	},
+
+	/** @returns {string} Number of the instance shown, empty while unknown */
+	instanceNumber: function () {
+		return this.namespace ? this.namespace.split(".")[1] : "";
+	},
+
+	/** Offer the instance selector when there is something to choose between */
+	renderInstanceSelect: function () {
+		var select = /** @type {HTMLSelectElement|null} */ (document.getElementById("instance-select"));
+		if (!select || this.instances.length < 2) {
+			return;
+		}
+		select.textContent = "";
+		for (var i = 0; i < this.instances.length; i++) {
+			var entry = this.instances[i];
+			var option = document.createElement("option");
+			option.value = String(entry.id);
+			option.textContent = entry.enabled ? `senec.${entry.id}` : `senec.${entry.id} (${t("instance_disabled")})`;
+			select.appendChild(option);
+		}
+		select.value = this.instanceNumber();
+		select.setAttribute("aria-label", t("instance_label"));
+		select.onchange = function () {
+			app.selectInstance(select.value);
+		};
+		select.hidden = false;
+	},
+
+	/**
+	 * Reload on the chosen instance, so no cached value or chart history of another one survives.
+	 *
+	 * @param {string} id - Instance number
+	 */
+	selectInstance: function (id) {
+		try {
+			window.localStorage.setItem(INSTANCE_STORAGE_KEY, id);
+		} catch {
+			// Storage blocked by the browser; the URL still carries the choice
+		}
+		var url = new URL(window.location.href);
+		url.searchParams.set("instance", id);
+		window.location.assign(url.href);
+	},
+
 	loadConfig: function () {
-		this.conn.emit("getObject", `system.adapter.${NAMESPACE}`, function (err, obj) {
+		this.conn.emit("getObject", `system.adapter.${app.namespace}`, function (err, obj) {
 			if (!err && obj && obj.native) {
 				app.config = obj.native;
 				logViewer.onConfigLoaded();
@@ -252,9 +373,9 @@ var app = {
 	 * @param {function(): void} [onLoaded] - Called once the cache has actually been replaced
 	 */
 	subscribe: function (onLoaded) {
-		this.conn.emit("subscribe", `${NAMESPACE}.*`);
+		this.conn.emit("subscribe", `${app.namespace}.*`);
 
-		this.conn.emit("getStates", `${NAMESPACE}.*`, function (err, states) {
+		this.conn.emit("getStates", `${app.namespace}.*`, function (err, states) {
 			if (err) {
 				app.showError(t("error_loading_states", { error: err }));
 				app._readyPending = false;
@@ -269,8 +390,8 @@ var app = {
 			var fresh = {};
 			if (states) {
 				for (var id in states) {
-					if (states[id] && id.startsWith(`${NAMESPACE}.`)) {
-						fresh[id.substring(NAMESPACE.length + 1)] = states[id].val;
+					if (states[id] && id.startsWith(`${app.namespace}.`)) {
+						fresh[id.substring(app.namespace.length + 1)] = states[id].val;
 					}
 				}
 			}
@@ -639,7 +760,7 @@ var app = {
 			var reader = new FileReader();
 			reader.onload = function () {
 				var xhr = new XMLHttpRequest();
-				xhr.open("POST", "/senec/api/tls/upload-ca");
+				xhr.open("POST", `/senec/api/tls/upload-ca?instance=${app.instanceNumber()}`);
 				xhr.setRequestHeader("Content-Type", "application/octet-stream");
 				xhr.timeout = 15000;
 				xhr.onload = function () {
@@ -866,7 +987,7 @@ var logViewer = {
 
 		var xhr = new XMLHttpRequest();
 		this._activeXhr = xhr;
-		xhr.open("GET", `api/log?date=${encodeURIComponent(dateEl.value)}`);
+		xhr.open("GET", `api/log?instance=${app.instanceNumber()}&date=${encodeURIComponent(dateEl.value)}`);
 		xhr.timeout = 15000;
 		xhr.onload = function () {
 			logViewer._activeXhr = null;

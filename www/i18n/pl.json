@@ -78,6 +78,8 @@
     "grid_skew": "Przesunięcie fazowe",
     "grid_skew_active": "Aktywny",
     "grid_voltage": "Woltaż",
+    "instance_disabled": "wyłączony",
+    "instance_label": "Instancja adaptera",
     "livechart_battery": "Bateria",
     "livechart_grid": "Siatka",
     "livechart_history_hint": "Aby dodać brakujący stan, otwórz jego ustawienia obiektu w ioBroker i włącz adapter historii (Historia, SQL lub InfluxDB).",

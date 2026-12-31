@@ -93,6 +93,16 @@
 				font-weight: 500;
 			}
 
+			.header .instance-select {
+				background: var(--color-card);
+				color: var(--color-text);
+				border: 1px solid var(--color-border);
+				border-radius: 4px;
+				padding: 4px 8px;
+				font-family: inherit;
+				font-size: 13px;
+			}
+
 			.header .version {
 				font-size: 12px;
 				opacity: 0.8;
@@ -1169,6 +1179,11 @@
 				alt="SENEC"
 			/>
 			<h1 data-i18n="dashboard_title">SENEC Dashboard</h1>
+			<select
+				class="instance-select"
+				id="instance-select"
+				hidden
+			></select>
 			<button
 				class="theme-toggle"
 				id="theme-toggle"

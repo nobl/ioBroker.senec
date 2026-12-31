@@ -53,7 +53,7 @@ var eventTimeline = {
 		var today = this.getUtcDateString();
 
 		var xhr = new XMLHttpRequest();
-		xhr.open("GET", `api/log?date=${encodeURIComponent(today)}`);
+		xhr.open("GET", `api/log?instance=${app.instanceNumber()}&date=${encodeURIComponent(today)}`);
 		xhr.timeout = 15000;
 		xhr.onload = function () {
 			eventTimeline.loading = false;

@@ -78,6 +78,8 @@
     "grid_skew": "Перекіс фази",
     "grid_skew_active": "Активний",
     "grid_voltage": "Напруга",
+    "instance_disabled": "вимкнено",
+    "instance_label": "Екземпляр адаптера",
     "livechart_battery": "Акумулятор",
     "livechart_grid": "Сітка",
     "livechart_history_hint": "Щоб додати відсутній стан, відкрийте налаштування його об’єкта в ioBroker і ввімкніть адаптер історії (History, SQL або InfluxDB).",

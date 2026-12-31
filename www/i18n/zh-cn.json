@@ -78,6 +78,8 @@
     "grid_skew": "相位差",
     "grid_skew_active": "积极的",
     "grid_voltage": "电压",
+    "instance_disabled": "关闭",
+    "instance_label": "适配器实例",
     "livechart_battery": "电池",
     "livechart_grid": "网格",
     "livechart_history_hint": "要添加缺失状态，请在 ioBroker 中打开其对象设置并启用历史适配器（History、SQL 或 InfluxDB）。",
