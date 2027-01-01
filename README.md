@@ -181,7 +181,7 @@ I am grateful to everyone who supports my work through GitHub Sponsors and in ot
 ## License
 MIT License
 
-Copyright (c) 2020-2026 Norbert Bluemle <github@bluemle.org>
+Copyright (c) 2020-2027 Norbert Bluemle <github@bluemle.org>
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
